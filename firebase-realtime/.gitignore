@@ -1,0 +1,4 @@
+# Secrets and local config — never commit these
+.env
+serviceAccountKey.json
+*-firebase-adminsdk-*.json

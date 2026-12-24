@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Stock Ticks — Live Dashboard</title>
+    <style>
+      body {
+        font-family: system-ui, Segoe UI, Arial, sans-serif;
+        margin: 2rem;
+        color: #1a1a1a;
+      }
+      h1 {
+        margin-bottom: 0.25rem;
+      }
+      .summary {
+        font-size: 1.25rem;
+        padding: 0.75rem 1rem;
+        background: #f2f6ff;
+        border: 1px solid #cdddff;
+        border-radius: 8px;
+        display: inline-block;
+        margin: 0.5rem 0 1.5rem;
+      }
+      .grid {
+        display: flex;
+        gap: 2rem;
+        flex-wrap: wrap;
+      }
+      table {
+        border-collapse: collapse;
+        min-width: 320px;
+      }
+      caption {
+        text-align: left;
+        font-weight: 600;
+        margin-bottom: 0.5rem;
+      }
+      th,
+      td {
+        border: 1px solid #ddd;
+        padding: 0.4rem 0.75rem;
+        text-align: left;
+      }
+      th {
+        background: #f7f7f7;
+      }
+      td.num {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+      .stale {
+        color: #b00020;
+        font-weight: 600;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Stock Ticks — Live Dashboard</h1>
+    <div id="summary" class="summary">Waiting for data…</div>
+
+    <div class="grid">
+      <table>
+        <caption>Records per ticker (last 30 minutes)</caption>
+        <thead>
+          <tr>
+            <th>Ticker</th>
+            <th>Count</th>
+          </tr>
+        </thead>
+        <tbody id="countsBody"></tbody>
+      </table>
+
+      <table>
+        <caption>Latest price per ticker</caption>
+        <thead>
+          <tr>
+            <th>Ticker</th>
+            <th>Price</th>
+            <th>Captured at</th>
+          </tr>
+        </thead>
+        <tbody id="latestBody"></tbody>
+      </table>
+    </div>
+
+    <!-- Firebase Web SDK (modular, via CDN) -->
+    <script type="module">
+      import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+      import {
+        getDatabase,
+        ref,
+        query,
+        orderByChild,
+        startAt,
+        onValue,
+      } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+      // 1) Paste your Firebase web app config here (Project settings > General > Your apps).
+      const firebaseConfig = {
+        apiKey: "REPLACE_ME",
+        authDomain: "your-project-id.firebaseapp.com",
+        databaseURL: "https://your-project-id-default-rtdb.firebaseio.com",
+        projectId: "your-project-id",
+      };
+
+      const WINDOW_MS = 30 * 60 * 1000; // 30 minutes
+
+      const app = initializeApp(firebaseConfig);
+      const dbRef = getDatabase(app);
+
+      // Latest record timestamp we have seen, for the "seconds ago" summary.
+      let lastTs = 0;
+
+      function render(records) {
+        const counts = new Map();
+        const latest = new Map();
+
+        for (const r of records) {
+          counts.set(r.stockTicker, (counts.get(r.stockTicker) || 0) + 1);
+          const prev = latest.get(r.stockTicker);
+          if (!prev || r.ts > prev.ts) latest.set(r.stockTicker, r);
+          if (r.ts > lastTs) lastTs = r.ts;
+        }
+
+        const countsBody = document.getElementById("countsBody");
+        countsBody.innerHTML = "";
+        [...counts.entries()]
+          .sort((a, b) => b[1] - a[1])
+          .forEach(([ticker, count]) => {
+            countsBody.insertAdjacentHTML(
+              "beforeend",
+              `<tr><td>${ticker}</td><td class="num">${count}</td></tr>`
+            );
+          });
+
+        const latestBody = document.getElementById("latestBody");
+        latestBody.innerHTML = "";
+        [...latest.values()]
+          .sort((a, b) => a.stockTicker.localeCompare(b.stockTicker))
+          .forEach((r) => {
+            const when = new Date(r.ts).toLocaleTimeString();
+            latestBody.insertAdjacentHTML(
+              "beforeend",
+              `<tr><td>${r.stockTicker}</td><td class="num">${r.stock.toFixed(
+                2
+              )}</td><td>${when}</td></tr>`
+            );
+          });
+      }
+
+      // Subscribe to records from the last 30 minutes and re-render on every change.
+      function subscribe() {
+        const since = Date.now() - WINDOW_MS;
+        const q = query(ref(dbRef, "ticks"), orderByChild("ts"), startAt(since));
+        onValue(q, (snapshot) => {
+          const records = [];
+          snapshot.forEach((child) => records.push(child.val()));
+          render(records);
+        });
+      }
+
+      // Refresh the subscription window and the "seconds ago" summary every second.
+      function tickSummary() {
+        const summary = document.getElementById("summary");
+        if (!lastTs) {
+          summary.textContent = "Waiting for data…";
+        } else {
+          const secondsAgo = Math.round((Date.now() - lastTs) / 1000);
+          const stale = secondsAgo > 5 ? " stale" : "";
+          summary.className = "summary" + stale;
+          summary.textContent = `Last record received ${secondsAgo}s ago`;
+        }
+      }
+
+      subscribe();
+      setInterval(subscribe, 30 * 1000); // slide the 30-min window forward
+      setInterval(tickSummary, 1000);
+    </script>
+  </body>
+</html>

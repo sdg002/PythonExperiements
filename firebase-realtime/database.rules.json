@@ -1,0 +1,9 @@
+{
+  "rules": {
+    "ticks": {
+      ".read": true,
+      ".write": true,
+      ".indexOn": ["ts"]
+    }
+  }
+}
