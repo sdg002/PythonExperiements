@@ -50,7 +50,9 @@ It uses the same seeded sample data as `demo001.py`. The comparison fits both
 curves with `scikit-misc`, using the same `span=0.2`; only the polynomial degree
 differs (`degree=1` for linear and `degree=2` for quadratic). This keeps the
 comparison focused on the local polynomial degree rather than differences
-between packages.
+between packages. The plot also shows each fit's RMSE against the known
+noise-free signal used to generate the sample data; lower RMSE means a closer
+fit to that signal.
 
 ## How the Algorithm Works
 
