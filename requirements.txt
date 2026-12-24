@@ -37,5 +37,6 @@ matplotlib
 pillow
 kiwisolver==1.5.0 #Bizarre error
 statsmodels
+scikit-misc
 scipy
 FileLock
